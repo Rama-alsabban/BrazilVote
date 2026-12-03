@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Vote That Never Landed (speculative fiction)</title>
+<style>
+:root{--bg:#07101c;--ink:#eaf2ff;--dim:#8ea3bf;--c:#4de8c2;--panel:#0e1b2dee}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;height:100vh;height:100dvh;overflow:hidden;transition:background .8s}
+body.threat{--c:#ff5c6c}
+#map{position:fixed;inset:0;width:100%;height:100%}
+.mono,header,nav,.tag{font-family:ui-monospace,Menlo,Consolas,monospace}
+header{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:12px;padding:14px 20px;font-size:12px;letter-spacing:.08em;z-index:3}
+.stamp{border:1px solid #ffd35c;color:#ffd35c;padding:2px 8px;background:var(--bg)}
+#card{position:fixed;left:20px;bottom:76px;width:min(440px,calc(100vw - 40px));max-height:calc(100dvh - 140px);overflow:auto;background:var(--panel);border:1px solid #ffffff1f;border-top:3px solid var(--c);padding:20px;z-index:2}
+.tag{color:var(--c);font-size:12px;letter-spacing:.1em}
+h1{font-size:28px;line-height:1.15;margin:6px 0 10px}
+#story{color:#d4e0f2}
+details{margin-top:12px;font-size:14px;color:var(--dim)}summary{cursor:pointer;color:#ffd35c}
+details p{margin-top:6px;white-space:pre-line}
+nav{position:fixed;bottom:18px;left:20px;right:20px;display:flex;gap:8px;align-items:center;z-index:3}
+button{font:inherit;font-size:13px;background:var(--panel);color:var(--ink);border:1px solid #ffffff33;padding:8px 14px;cursor:pointer}
+button:hover,button:focus-visible{border-color:var(--c);outline:none}
+#dots{display:flex;gap:6px;margin-left:auto}
+#dots button{width:12px;height:12px;padding:0;border-radius:50%}
+#dots button[aria-current=true]{background:var(--c)}
+.land{fill:#2b4565}
+.route{fill:none;stroke:var(--c);vector-effect:non-scaling-stroke;stroke-width:2}
+.old{opacity:.28;stroke-dasharray:5 5}
+.node{fill:var(--bg);stroke:var(--c);stroke-width:2;vector-effect:non-scaling-stroke}
+.label{fill:var(--ink);font-family:ui-monospace,monospace;paint-order:stroke;stroke:#07101c;stroke-linejoin:round}
+.pk{fill:#fff}
+body.dark{background:#010203}body.dark .land{fill:#101820}
+.land{transition:fill 1s}
+@media(max-width:700px){#card{bottom:66px;max-height:52dvh;padding:14px}h1{font-size:21px}#story{font-size:14px}#dots{display:none}header span:first-child{display:none}}
+</style></head><body>
+<header><span>DATA ROUTE // BARCELONA → ?</span><span class="stamp">SPECULATIVE FICTION · SET IN 2030</span></header>
+<svg id="map" aria-label="World map showing the route of the data"><g id="land"></g><g id="routes"></g><g id="nodes"></g></svg>
+<main id="card" aria-live="polite"><div class="tag" id="tag"></div><h1 id="title"></h1><p id="story"></p>
+<details id="rc"><summary>Reality check</summary><p id="real"></p></details></main>
+<nav><button id="prev">← Back</button><button id="next">Next →</button><button id="auto">▶ Auto</button><div id="dots"></div></nav>
+<script>
+const W=2000,P=(lon,lat)=>[(lon+180)/360*W,(90-lat)/180*1000];
+// hand-simplified coastlines, [lon,lat]
+const LAND=[
+"-168,66 -156,71 -128,70 -95,72 -80,68 -94,60 -82,52 -78,62 -64,60 -56,52 -66,45 -74,40 -81,31 -80,25 -84,30 -97,28 -97,21 -87,21 -88,15 -83,9 -78,8 -86,13 -105,20 -115,30 -124,40 -125,49 -135,58 -150,61 -166,55",
+"-55,60 -45,60 -20,70 -20,82 -50,83 -72,78",
+"-78,8 -62,11 -50,0 -35,-6 -39,-15 -41,-22 -48,-28 -58,-35 -65,-41 -68,-55 -75,-50 -71,-30 -70,-18 -81,-5",
+"-9,43 -9,37 -5,36 0,39 3,42 8,44 12,42 16,38 18,40 13,45 20,40 23,36 27,41 41,42 40,47 30,46 30,60 40,66 25,71 12,65 5,60 8,58 11,59 18,60 21,55 8,54 4,52 -2,49 -4,48 -1,44",
+"-5,50 1,51 2,53 -2,56 -3,59 -6,58 -5,54 -3,53",
+"-10,52 -6,52 -6,55 -8,55 -10,54",
+"-17,15 -17,21 -9,30 -6,36 10,37 11,33 20,31 32,31 35,28 43,12 51,12 40,-3 40,-15 32,-29 20,-35 15,-27 12,-17 13,-5 9,4 -8,4",
+"30,46 27,41 36,36 35,30 43,13 59,22 56,26 48,30 57,25 67,25 73,16 77,8 80,15 87,22 94,17 98,8 104,1 104,10 109,12 108,21 122,30 122,37 118,39 121,40 125,39 126,34 129,35 129,38 128,39 131,43 141,54 143,59 156,51 163,60 179,65 179,69 140,73 105,78 70,73 45,68 40,66 30,60",
+"130,31 136,34 141,36 142,40 141,45 140,41 136,37",
+"114,-22 122,-17 130,-12 136,-12 142,-11 146,-19 153,-27 150,-37 140,-38 131,-31 115,-34"
+].map(s=>s.split(" ").map(p=>p.split(",").map(Number)));
+const inside=(x,y,pl)=>{let c=false;for(let i=0,j=pl.length-1;i<pl.length;j=i++){const[a,b]=pl[i],[d,e]=pl[j];if((b>y)!=(e>y)&&x<(d-a)*(y-b)/(e-b)+a)c=!c}return c};
+const NS="http://www.w3.org/2000/svg",$=id=>document.getElementById(id);
+const el=(t,a,p)=>{const n=document.createElementNS(NS,t);for(const k in a)n.setAttribute(k,a[k]);p.appendChild(n);return n};
+let d="";for(let lat=-56;lat<=82;lat+=1.5)for(let lon=-170;lon<=180;lon+=1.5)if(LAND.some(p=>inside(lon,lat,p))){const[x,y]=P(lon,lat);d+=`M${x} ${y}h.01`}
+el("path",{d,stroke:"#2b4565","stroke-width":4.6,"stroke-linecap":"round",fill:"none",id:"dotsland"},$("land"));
+const C={bcn:[2.17,41.39,"Barcelona"],irl:[-6.44,53.41,"Clonee, Ireland"],ohio:[-82.81,40.08,"New Albany, Ohio"],bsb:[-47.9,-15.8,"Brasília"],pyo:[125.75,39.03,"Pyongyang"],sp:[-46.63,-23.55,"São Paulo"]};
+const S=[
+{tag:"00 · PROLOGUE",title:"The vote that never landed",story:"One phone call in Barcelona. Six places. Follow what happens to a single piece of information: a man's plan to fly home and vote.",real:"This whole story is invented. The companies, countries and places named are real; the sale, the deal and the attack are not.",show:["bcn","irl","ohio","bsb","pyo","sp"],at:"bcn"},
+{tag:"01 · BARCELONA · THE CALL",title:"“Mãe, I'm coming home to vote.”",story:"September 2030. Lucas, a Brazilian living in Barcelona, calls his mother on WhatsApp. He will fly to São Paulo, where he is still registered, for the 6 October election. He tells her the airline and the date.",real:"WhatsApp says personal calls are end-to-end encrypted: not even WhatsApp can listen. Data about a call (who, when, from where) is a different thing. In this fiction, the promise is secretly broken.",show:["bcn"],at:"bcn"},
+{tag:"02 · BARCELONA → IRELAND",title:"The call takes a detour",story:"He thinks he is talking only to his mother. A hidden copy of what he said travels to a Meta data centre in Clonee, Ireland, and is filed under his name.",real:"WhatsApp Ireland Limited provides WhatsApp in the European Region, and Meta has a data centre in Clonee. Storing the audio of private calls there is invented.",from:"bcn",to:"irl",at:"irl"},
+{tag:"03 · IRELAND → OHIO",title:"The agent reads between the lines",story:"The record crosses the Atlantic to Muse, Meta's AI agent. Muse turns a loving phone call into a profile: when he leaves, how he gets there, and how likely he is to give up if the flight fails.",real:"Muse is a real Meta agent, launched in September 2026. Meta's Prometheus AI cluster is in New Albany, Ohio. That your calls feed Muse, or that Muse runs this there, is invented.",from:"irl",to:"ohio",at:"ohio"},
+{tag:"04 · OHIO → BRASÍLIA",title:"A government goes shopping",story:"A fictional future Brazilian government, afraid of losing, buys the list: voters abroad who plan to fly home, sorted by date and airline.",real:"The data sale in this scene is invented. It is not a claim that Meta or any real Brazilian government did it.\n\nWhat did happen in 2026: before the 25 October runoff, President Lula's campaign accused Meta of favouring his rival, Flávio Bolsonaro, through its algorithms and AI restrictions. On 15 October, Brazil's electoral court ordered Meta to treat both candidates equally. Meta denied any political bias. (Sources: AP via NBC News; The Washington Post.)",from:"ohio",to:"bsb",at:"bsb"},
+{tag:"05 · BRASÍLIA → PYONGYANG",title:"Money moves, quietly",story:"The government pays a hacker group in North Korea. The order is short: make sure those planes do not carry those people.",real:"Governments and researchers have attributed major cyber operations to North Korean state-linked groups. This contract is invented.\n\nWhat did happen in 2026: on runoff day, 25 October, Brazil's Supreme Court extended voting by two hours after Lula's campaign reported public transport problems in three cities in Bahia. The campaign also alleged that buses had been cut in other places. The report does not link this to hackers or North Korea. (Source: RTÉ, 25 October 2026.)",from:"bsb",to:"pyo",at:"pyo",threat:1},
+{tag:"06 · PYONGYANG → BARCELONA",title:"Then the lights go out",story:"3 October 2030. The airline's website stops responding. Check-in freezes. Then Spain and Portugal go dark. Phones lose signal, trains stop, the airport queues in silence.",real:"A real blackout hit Spain and Portugal on 28 April 2025. ENTSO-E's final report traced it to interacting factors leading to a voltage surge, not to this kind of attack.",from:"pyo",to:"bcn",at:"bcn",threat:1,dark:1},
+{tag:"07 · BARCELONA ⇢ SÃO PAULO",title:"The flight that did not leave",story:"Lucas never boards. Neither do thousands of Brazilians on the same list. In São Paulo his mother votes alone. No ballot was touched; the voters were simply kept away from it.",real:"Brazilians registered abroad can vote for president from abroad. Lucas kept his registration in Brazil, so he had to be there or justify his absence.",from:"bcn",to:"sp",at:"sp",threat:1,fail:1},
+{tag:"08 · THE FULL ROUTE",title:"Who heard that phone call?",story:"He told one person. The information reached a company, a machine, a government and a hacker group. At which point could it have been stopped, and who had the power to stop it?",real:"The fiction stretches real things: data about us is collected, agents ask for access to our lives, and critical systems can fail.",show:["bcn","irl","ohio","bsb","pyo","sp"],all:1,at:"bcn"}
+];
+const LEGS=[["bcn","irl"],["irl","ohio"],["ohio","bsb"],["bsb","pyo"],["pyo","bcn"],["bcn","sp"]];
+const curve=(a,b)=>{const[x1,y1]=P(...C[a]),[x2,y2]=P(...C[b]);const h=Math.min(190,Math.hypot(x2-x1,y2-y1)*.25)+8;return`M${x1} ${y1}Q${(x1+x2)/2} ${Math.min(y1,y2)-h} ${x2} ${y2}`};
+let vb=[0,0,W,1000],i=0,raf,timer,pk,live;
+const calm=matchMedia("(prefers-reduced-motion: reduce)").matches;
+function target(keys){const pts=keys.map(k=>P(...C[k]));const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+ let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+ const w=Math.max(x1-x0,260),h=Math.max(y1-y0,150),cx=(x0+x1)/2,cy=(y0+y1)/2;
+ const sw=innerWidth,sh=innerHeight,m=sw<=700;
+ // free screen area beside (desktop) or above (mobile) the card
+ const L=m?75:Math.min(600,sw*.48),R=sw-(m?75:120),T=m?60:80,B=m?sh*.40:sh-100;
+ const k=Math.max(w/(R-L),h*1.25/(B-T));
+ return[cx-k*(L+R)/2,cy-k*(T+B)/2,k*sw,k*sh]}
+function draw(){const s=S[i];$("routes").innerHTML="";$("nodes").innerHTML="";
+ const k=vb[2]/innerWidth;live=null;pk=null;
+ const done=s.all?6:Math.max(0,i-2);
+ LEGS.slice(0,done).forEach(l=>el("path",{d:curve(...l),class:"route"+(s.all?"":" old")},$("routes")));
+ if(s.from){live=el("path",{d:curve(s.from,s.to),class:"route"},$("routes"));pk=el("circle",{r:6*k,class:"pk"},$("routes"))}
+ const keys=s.show||[s.from,s.to].filter(Boolean);if(!keys.length)keys.push(s.at);
+ keys.forEach(key=>{const[x,y]=P(...C[key]);el("circle",{cx:x,cy:y,r:(key==s.at?8:5)*k,class:"node"},$("nodes"));
+  const left=key=="irl"||key=="ohio"||key=="sp";
+  const t=el("text",{x:x+(left?-12:12)*k,y:y+(key=="sp"?18:4)*k,class:"label","font-size":13*k,"stroke-width":4*k,"text-anchor":left?"end":"start"},$("nodes"));t.textContent=C[key][2]});
+ if(s.fail){const[x,y]=live.getPointAtLength(live.getTotalLength()*.35)?[live.getPointAtLength(live.getTotalLength()*.35).x,live.getPointAtLength(live.getTotalLength()*.35).y]:[0,0];
+  el("path",{d:`M${x-9*k} ${y-9*k}l${18*k} ${18*k}m0 ${-18*k}l${-18*k} ${18*k}`,class:"route",style:"stroke-width:4"},$("nodes"))}}
+function go(n){i=Math.max(0,Math.min(S.length-1,n));const s=S[i];cancelAnimationFrame(raf);
+ for(const f of["tag","title","story","real"])$(f).textContent=s[f];
+ $("rc").open=i==4||i==5;$("card").scrollTop=0;
+ document.body.classList.toggle("threat",!!s.threat);document.body.classList.toggle("dark",!!s.dark);
+ $("dotsland").setAttribute("stroke",s.dark?"#131c28":"#2b4565");
+ [...$("dots").children].forEach((b,j)=>b.setAttribute("aria-current",j==i));
+ const from=vb.slice(),to=target(s.show||(s.from?[s.from,s.to]:[s.at])),t0=performance.now();
+ const step=now=>{const t=calm?1:Math.min(1,(now-t0)/1100),e=t*t*(3-2*t);vb=from.map((v,j)=>v+(to[j]-v)*e);
+  $("map").setAttribute("viewBox",vb.join(" "));draw();
+  if(t<1){if(live){live.style.opacity=0;pk.style.opacity=0}raf=requestAnimationFrame(step)}else travel()};
+ raf=requestAnimationFrame(step)}
+function travel(){if(!live)return;const s=S[i],len=live.getTotalLength(),max=s.fail?.35:1,t0=performance.now();
+ const f=now=>{const t=calm?1:Math.min(1,(now-t0)/1800),p=len*max*t;
+  live.style.strokeDasharray=`${p} ${len}`;const q=live.getPointAtLength(p);pk.setAttribute("cx",q.x);pk.setAttribute("cy",q.y);
+  if(t<1)raf=requestAnimationFrame(f)};raf=requestAnimationFrame(f)}
+const stop=()=>{clearInterval(timer);timer=0;$("auto").textContent="▶ Auto"};
+S.forEach((s,j)=>{const b=document.createElement("button");b.setAttribute("aria-label","Scene "+j);b.onclick=()=>{stop();go(j)};$("dots").appendChild(b)});
+$("prev").onclick=()=>{stop();go(i-1)};$("next").onclick=()=>{stop();go(i+1)};
+$("auto").onclick=()=>{if(timer)return stop();$("auto").textContent="❚❚ Pause";if(i==S.length-1)go(0);timer=setInterval(()=>i<S.length-1?go(i+1):stop(),9000)};
+addEventListener("keydown",e=>{if(e.key=="ArrowRight"||e.key=="PageDown"){stop();go(i+1)}if(e.key=="ArrowLeft"||e.key=="PageUp"){stop();go(i-1)}});
+addEventListener("resize",()=>go(i));
+go(0);
+</script></body></html>
